@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Kael AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; user-select: none; }
+    body { background: #121218; color: #f1f1f5; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    
+    #top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #181822; border-bottom: 1px solid #282838; z-index: 10;
+    }
+    #top-bar h1 { font-size: 15px; color: #a29bfe; }
+    #notes-btn { background: #2d2d44; color: #fff; border: 1px solid #48486a; padding: 6px 12px; border-radius: 16px; font-size: 13px; }
+    #badge { background: #ff7675; color: #121218; font-weight: bold; font-size: 11px; padding: 1px 6px; border-radius: 10px; margin-left: 4px; }
+
+    /* Sân chơi tự do cho NPC */
+    #playground { flex: 1; position: relative; background: radial-gradient(circle at center, #1e1e2e 0%, #121218 80%); overflow: hidden; }
+    
+    /* Nhân vật chạy tự do */
+    #pet-container {
+      position: fixed; left: 140px; top: 220px; z-index: 999;
+      display: flex; flex-direction: column; align-items: center; touch-action: none;
+    }
+    #speech-bubble {
+      background: #1f1f2e; border: 1px solid #6c5ce7; color: #fff;
+      padding: 10px 14px; border-radius: 14px; max-width: 240px; text-align: center;
+      font-size: 13px; line-height: 1.4; margin-bottom: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+    }
+    #avatar {
+      width: 76px; height: 76px; border-radius: 50%; background: #2a2a3d;
+      display: flex; align-items: center; justify-content: center; font-size: 38px;
+      border: 2px solid #6c5ce7; box-shadow: 0 0 18px rgba(108, 92, 231, 0.5);
+      transition: transform 0.15s ease;
+    }
+    #avatar.bounce { animation: bounce 0.4s infinite alternate; }
+    @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+
+    /* Lịch sử chat */
+    #chat-log {
+      height: 22vh; overflow-y: auto; padding: 10px 16px; font-size: 13px;
+      border-top: 1px solid #252535; background: #16161f; z-index: 10; user-select: text;
+    }
+    .msg-user { color: #74b9ff; margin-bottom: 6px; }
+    .msg-npc { color: #dfe6e9; margin-bottom: 10px; }
+    .sys-tag { color: #55efc4; font-size: 12px; font-style: italic; margin-bottom: 8px; }
+
+    /* Thanh nhập liệu */
+    #input-bar { display: flex; gap: 8px; padding: 10px 12px; background: #1a1a24; border-top: 1px solid #2a2a3a; z-index: 10; }
+    input[type="text"] {
+      flex: 1; padding: 12px 14px; border-radius: 24px; border: 1px solid #35354a;
+      background: #121218; color: #fff; font-size: 15px; outline: none; user-select: text;
+    }
+    button { padding: 0 16px; border-radius: 24px; border: none; background: #6c5ce7; color: #fff; font-weight: 600; font-size: 14px; }
+    #mic-btn { background: #2d3436; padding: 0 14px; font-size: 16px; }
+    #mic-btn.recording { background: #d63031; }
+
+    /* Ngăn kéo Sổ tay */
+    #drawer { position: fixed; inset: 0; background: rgba(10, 10, 15, 0.97); z-index: 2000; display: none; flex-direction: column; padding: 16px; }
+    #drawer.open { display: flex; }
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #2d2d44; }
+    .drawer-section { flex: 1; overflow-y: auto; margin-top: 14px; }
+    .drawer-section h3 { font-size: 13px; color: #a29bfe; margin-bottom: 8px; }
+    .item-card { display: flex; align-items: center; justify-content: space-between; background: #1e1e2d; padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 14px; }
+    .item-card.done span { text-decoration: line-through; color: #636e72; }
+    .del-btn { background: transparent; color: #ff7675; padding: 4px 8px; font-size: 16px; }
+  </style>
+</head>
+<body>
+
+  <div id="top-bar">
+    <h1>KAEL • TRỢ LÝ AI</h1>
+    <button id="notes-btn">📋 Sổ tay <span id="badge">0</span></button>
+  </div>
+
+  <div id="playground"></div>
+
+  <!-- Nhân vật chạy tự do -->
+  <div id="pet-container">
+    <div id="speech-bubble">Chào Vũ! Kéo thả tôi đi chơi hoặc giao việc nhé!</div>
+    <div id="avatar">🤖</div>
+  </div>
+
+  <div id="chat-log"></div>
+
+  <div id="input-bar">
+    <button id="mic-btn">🎙️</button>
+    <input id="user-input" type="text" placeholder="Nhắn hoặc nói lệnh..." />
+    <button id="send-btn">Gửi</button>
+  </div>
+
+  <div id="drawer">
+    <div class="drawer-header">
+      <h2>📋 Việc Cần Làm & Ghi Chú</h2>
+      <button id="close-drawer" style="background:#2d3436;">Đóng ✕</button>
+    </div>
+    <div class="drawer-section">
+      <h3>✅ Việc cần làm</h3>
+      <div id="todo-list"></div>
+      <h3 style="margin-top:18px;">📝 Ghi chú</h3>
+      <div id="note-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_KEY = "DÁN_API_KEY_VÀO_ĐÂY";
+
+    let history = JSON.parse(localStorage.getItem("npc_memory") || "[]");
+    let todos = JSON.parse(localStorage.getItem("npc_todos") || "[]");
+    let notes = JSON.parse(localStorage.getItem("npc_notes") || "[]");
+
+    const EMOJI_MAP = { happy: "😄", neutral: "🤖", thinking: "🤔", sassy: "😏", note: "✍️", sleep: "😴" };
+    const pet = document.getElementById("pet-container");
+    const avatar = document.getElementById("avatar");
+    const bubble = document.getElementById("speech-bubble");
+    const logEl = document.getElementById("chat-log");
+    const inputEl = document.getElementById("user-input");
+
+    // --- 1. CƠ CHẾ TỰ DO CHẠY NHẢY & KÉO THẢ ---
+    let posX = window.innerWidth / 2 - 40;
+    let posY = window.innerHeight * 0.35;
+    let vx = 1.2, vy = 0;
+    let isDragging = false, state = "walk";
+
+    function updatePetPos() {
+      const minX = 10, maxX = window.innerWidth - pet.offsetWidth - 10;
+      const minY = 60, maxY = window.innerHeight * 0.55;
+
+      if (!isDragging && state === "walk") {
+        posX += vx;
+        posY += vy;
+        if (posX <= minX || posX >= maxX) vx = -vx;
+        if (posY <= minY || posY >= maxY) vy = -vy;
+      }
+      posX = Math.max(minX, Math.min(maxX, posX));
+      posY = Math.max(minY, Math.min(maxY, posY));
+      pet.style.left = posX + "px";
+      pet.style.top = posY + "px";
+      requestAnimationFrame(updatePetPos);
+    }
+    requestAnimationFrame(updatePetPos);
+
+    // Tự đổi hành vi ngẫu nhiên mỗi 4 giây
+    setInterval(() => {
+      if (isDragging) return;
+      const actions = ["walk", "idle", "jump"];
+      state = actions[Math.floor(Math.random() * actions.length)];
+      if (state === "walk") {
+        vx = (Math.random() > 0.5 ? 1 : -1) * (0.8 + Math.random());
+        vy = (Math.random() - 0.5) * 1.2;
+        avatar.classList.remove("bounce");
+      } else if (state === "jump") {
+        avatar.classList.add("bounce");
+      } else {
+        avatar.classList.remove("bounce");
+      }
+    }, 4000);
+
+    // Kéo thả bằng ngón tay trên điện thoại
+    pet.addEventListener("touchstart", () => { isDragging = true; avatar.classList.add("bounce"); });
+    pet.addEventListener("touchmove", (e) => {
+      if (!isDragging) return;
+      const touch = e.touches[0];
+      posX = touch.clientX - pet.offsetWidth / 2;
+      posY = touch.clientY - pet.offsetHeight / 2;
+    });
+    pet.addEventListener("touchend", () => { isDragging = false; avatar.classList.remove("bounce"); });
+
+    // --- 2. BỘ NHỚ & SỔ TAY ---
+    function saveAll() {
+      localStorage.setItem("npc_memory", JSON.stringify(history.slice(-30)));
+      localStorage.setItem("npc_todos", JSON.stringify(todos));
+      localStorage.setItem("npc_notes", JSON.stringify(notes));
+      renderStorage();
+    }
+
+    function renderLog() {
+      logEl.innerHTML = history.map(m => m.role === "sys"
+        ? `<div class="sys-tag">${m.text}</div>`
+        : `<div class="${m.role === 'user' ? 'msg-user' : 'msg-npc'}"><b>${m.role === 'user' ? 'Vũ' : 'Kael'}:</b> ${m.text}</div>`
+      ).join("");
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function renderStorage() {
+      document.getElementById("badge").textContent = todos.filter(t => !t.done).length + notes.length;
+      document.getElementById("todo-list").innerHTML = todos.length ? todos.map((t, i) => `
+        <div class="item-card ${t.done ? 'done' : ''}">
+          <label style="display:flex;align-items:center;gap:10px;flex:1;">
+            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTodo(${i})" />
+            <span>${t.text}</span>
+          </label>
+          <button class="del-btn" onclick="deleteTodo(${i})">🗑️</button>
+        </div>`).join("") : `<div style="color:#636e72;font-size:13px;">Chưa có việc nào.</div>`;
+
+      document.getElementById("note-list").innerHTML = notes.length ? notes.map((n, i) => `
+        <div class="item-card"><span>• ${n}</span><button class="del-btn" onclick="deleteNote(${i})">🗑️</button></div>`
+      ).join("") : `<div style="color:#636e72;font-size:13px;">Chưa có ghi chú.</div>`;
+    }
+
+    window.toggleTodo = (i) => { todos[i].done = !todos[i].done; saveAll(); };
+    window.deleteTodo = (i) => { todos.splice(i, 1); saveAll(); };
+    window.deleteNote = (i) => { notes.splice(i, 1); saveAll(); };
+    renderLog(); renderStorage();
+
+    document.getElementById("notes-btn").onclick = () => document.getElementById("drawer").classList.add("open");
+    document.getElementById("close-drawer").onclick = () => document.getElementById("drawer").classList.remove("open");
+
+    // --- 3. GIỌNG NÓI & GEMINI API ---
+    function speak(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "vi-VN"; u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    }
+
+    async function sendMessage(text) {
+      if (!text.trim()) return;
+      history.push({ role: "user", text });
+      renderLog(); inputEl.value = "";
+      avatar.textContent = "🤔";
+
+      const prompt = `
+        Bạn là trợ lý NPC tên Kael của Vũ. Thời gian: ${new Date().toLocaleString("vi-VN")}.
+        Việc chưa làm: ${todos.filter(t => !t.done).map(t => t.text).join("; ") || "Trống"}.
+        Ghi chú: ${notes.join("; ") || "Trống"}.
+        Trả lời ngắn gọn 1-2 câu tự nhiên. Nếu Vũ nhắc việc -> action.type="add_todo". Nếu ghi chú -> action.type="add_note". Nếu báo xong việc -> action.type="complete_todo".
+        Trả về JSON: {"reply":"...","emotion":"happy|neutral|thinking|sassy|note","action":{"type":"none|add_todo|add_note|complete_todo","content":""}}
+        Hội thoại gần đây: ${history.slice(-6).map(m => `${m.role}: ${m.text}`).join("\n")}
+      `;
+
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+        });
+        const data = await res.json();
+        const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
+
+        bubble.textContent = parsed.reply;
+        avatar.textContent = EMOJI_MAP[parsed.emotion] || "🤖";
+        history.push({ role: "npc", text: parsed.reply });
+
+        if (parsed.action && parsed.action.content) {
+          const act = parsed.action;
+          if (act.type === "add_todo") { todos.unshift({ text: act.content, done: false }); history.push({ role: "sys", text: `✅ Thêm việc: ${act.content}` }); }
+          if (act.type === "add_note") { notes.unshift(act.content); history.push({ role: "sys", text: `📝 Đã ghi chú: ${act.content}` }); }
+          if (act.type === "complete_todo") {
+            const idx = todos.findIndex(t => !t.done && t.text.toLowerCase().includes(act.content.toLowerCase()));
+            if (idx !== -1) { todos[idx].done = true; history.push({ role: "sys", text: `🎉 Hoàn thành: ${todos[idx].text}` }); }
+          }
+        }
+        saveAll(); renderLog(); speak(parsed.reply);
+      } catch (e) {
+        bubble.textContent = "Lỗi mạng hoặc chưa dán đúng API Key rồi Vũ ơi!";
+      }
+    }
+
+    document.getElementById("send-btn").onclick = () => sendMessage(inputEl.value);
+    inputEl.onkeypress = (e) => { if (e.key === "Enter") sendMessage(inputEl.value); };
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR) {
+      const recog = new SR(); recog.lang = "vi-VN";
+      const mic = document.getElementById("mic-btn");
+      mic.onclick = () => { mic.classList.add("recording"); recog.start(); };
+      recog.onresult = (e) => { mic.classList.remove("recording"); sendMessage(e.results[0][0].transcript); };
+      recog.onerror = () => mic.classList.remove("recording");
+    }
+  </script>
+</body>
+</html>
